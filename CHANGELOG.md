@@ -5,6 +5,18 @@ All notable changes to this project are documented here. The format follows
 [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Security
+- Redirect targets are now rebuilt only from internal page names, module keys and integers. Nothing from
+  the request is copied into the `Location` header, which rules out header injection and open redirects by
+  construction. (CodeQL *HTTP Response Splitting*)
+- The session cookie value is generated in the request handler and validated before use; it never derives
+  from login input. (CodeQL *Construction of a cookie using user-supplied input*)
+- Header values containing CR/LF/NUL are refused as a last line of defence.
+- CI workflow runs with a read-only token (`permissions: contents: read`). (CodeQL *Workflow does not contain permissions*)
+
+### Changed
+- After an action on a filtered *Quotas › Usage* page, the text filter isn't kept in the redirect.
+
 ### Documentation
 - New **Zimbra setup guide** (`docs/ZIMBRA-SETUP.md`): enable cbpolicyd with the official procedure, verify the
   Postfix hook, choose modules, install policyd-ui, TLS/firewall, retire the PHP WebUI, multi-server, upgrades.

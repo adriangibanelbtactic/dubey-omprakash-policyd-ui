@@ -453,8 +453,8 @@ USAGE_PAGES = [("Quotas", "Usage", "/usage"), ("Accounting", "Usage", "/acct-usa
 class Session:
     __slots__ = ("token", "user", "role", "csrf", "created", "last", "flash")
 
-    def __init__(self, user, role):
-        self.token = secrets.token_urlsafe(32)
+    def __init__(self, user, role, token):
+        self.token = token
         self.user, self.role = user, role
         self.csrf = secrets.token_urlsafe(32)
         self.created = self.last = time.time()
@@ -625,7 +625,7 @@ class App:
             return self._throttled(self.ip_fails, ip, IP_FAILS, IP_WINDOW) or \
                 (user and self._throttled(self.user_fails, user, USER_FAILS, USER_WINDOW))
 
-    def login(self, ip, user, password):
+    def login(self, ip, user, password, token):
         if self.login_blocked(ip, user):
             log.warning("LOGIN BLOCKED ip=%s user=%s", ip, user[:64])
             return None, "Too many failed attempts. Try again later."
@@ -638,7 +638,7 @@ class App:
                     rec[0] += 1
             log.warning("AUTH FAIL ip=%s user=%s", ip, user[:64])
             return None, "Invalid username or password."
-        s = Session(user, entry[1])
+        s = Session(user, entry[1], token)
         with self.state_lock:
             self.ip_fails.pop(ip, None)
             self.user_fails.pop(user, None)
@@ -1322,12 +1322,33 @@ OPS = {"create": op_create, "update": op_update, "toggle": op_toggle, "delete": 
 
 # ============================================================================ HTTP
 
+MODULE_KEYS = tuple(m.key for m in MODULE_SPECS)
+REDIRECT_INT_PARAMS = ("id", "policy", "quota")
+
+
 def safe_path(path, default="/"):
+    """Return an internal redirect target rebuilt ONLY from constants and integers.
+
+    The page path is taken from our own PAGES table, the module key from MODULE_KEYS and the
+    numeric parameters are converted with int(). Nothing from the request is copied into the
+    result, so a Location header can never carry attacker-controlled text (no open redirect,
+    no CR/LF header injection). Unknown parameters (e.g. the usage filter text) are dropped."""
     parts = urllib.parse.urlsplit(path or "")
-    if parts.scheme or parts.netloc or parts.path not in PAGES:
+    if parts.scheme or parts.netloc:
         return default
-    qs = urllib.parse.parse_qsl(parts.query)
-    return parts.path + ("?" + urllib.parse.urlencode(qs) if qs else "")
+    page = next((p for p in PAGES if p == parts.path), None)
+    if page is None:
+        return default
+    query = dict(urllib.parse.parse_qsl(parts.query))
+    out = []
+    module = next((k for k in MODULE_KEYS if k == query.get("m")), None)
+    if module is not None:
+        out.append("m=" + module)
+    for name in REDIRECT_INT_PARAMS:
+        raw = query.get(name, "")
+        if re.fullmatch(r"\d{1,18}", raw):
+            out.append("{}={:d}".format(name, int(raw)))
+    return page + ("?" + "&".join(out) if out else "")
 
 
 def login_page(error="", nxt="/"):
@@ -1382,6 +1403,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.send(303, "", headers={"Location": location}, cookies=cookies)
 
     def cookie(self, value, max_age=None):
+        if value and not re.fullmatch(r"[A-Za-z0-9_\-]{20,128}", value):
+            raise ValueError("invalid session token")
         c = "{}={}; Path=/; HttpOnly; SameSite=Strict".format(COOKIE, value)
         if max_age is not None:
             c += "; Max-Age={}".format(max_age)
@@ -1454,10 +1477,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if not re.fullmatch(USER_RX, user):
                 log.warning("AUTH FAIL ip=%s user=%s", ip, user)
                 return self.send(200, login_page("Invalid username or password.", nxt))
-            sess, err = self.app.login(ip, user, (f.get("password") or "")[:256])
+            token = secrets.token_urlsafe(32)   # cookie value: server-generated only
+            sess, err = self.app.login(ip, user, (f.get("password") or "")[:256], token)
             if not sess:
                 return self.send(429 if "Too many" in err else 200, login_page(err, nxt))
-            return self.redirect(nxt, [self.cookie(sess.token)])
+            return self.redirect(nxt, [self.cookie(token)])
 
         sess = self.app.session(self.token())
         if not sess:

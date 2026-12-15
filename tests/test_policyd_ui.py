@@ -349,6 +349,17 @@ class PolicydUITest(unittest.TestCase):
         self.assertNotIn("\r", loc)
         self.assertRaises(ValueError, policyd_ui.Handler.header_value, "a\r\nb")
 
+    def test_redirect_targets_are_rebuilt(self):
+        sp = policyd_ui.safe_path
+        self.assertEqual(sp("/edit?m=quotas&id=7"), "/edit?m=quotas&id=7")
+        self.assertEqual(sp("/list?m=quotas&policy=11"), "/list?m=quotas&policy=11")
+        self.assertEqual(sp("/list?m=nope&id=x"), "/list")
+        self.assertEqual(sp("/usage?q=alice&quota=3"), "/usage?quota=3")
+        self.assertEqual(sp("https://evil.example/"), "/")
+        self.assertEqual(sp("//evil.example/list"), "/")
+        self.assertEqual(sp("/not-a-page"), "/")
+        self.assertEqual(sp("/list?m=quotas&id=1%0d%0aX:%201"), "/list?m=quotas")
+
     def test_daily_backup_created(self):
         self.a.act("toggle", m="helo_bl", id=2)
         self.a.act("toggle", m="helo_bl", id=2)
