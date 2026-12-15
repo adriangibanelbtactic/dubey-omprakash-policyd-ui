@@ -12,7 +12,7 @@ demo/
 *.sqlitedb-shm
 *.db
 *.log
-policyd-ui.conf
+/policyd-ui.conf
 !config/policyd-ui.conf.example
 backups/
 ui-backups/
