@@ -7,15 +7,17 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    # Official Python images: every version (incl. 3.9 = Rocky/RHEL 9 system Python)
+    # works regardless of which Ubuntu release "ubuntu-latest" points to.
+    container: python:${{ matrix.python-version }}-slim
     strategy:
       fail-fast: false
       matrix:
         python-version: ["3.9", "3.10", "3.11", "3.12", "3.13"]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: ${{ matrix.python-version }}
+      - uses: actions/checkout@v5
+      - name: Python version
+        run: python --version
       - name: Byte-compile
         run: python -m py_compile policyd_ui.py scripts/make_demo_db.py
       - name: Tests (standard library only - nothing to install)
