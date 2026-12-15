@@ -104,6 +104,9 @@ This document covers the threat model, every security control, and a hardening c
 
 ## Known limitations
 
+- **SQLite only.** policyd-ui has no database of its own and manages only cbpolicyd SQLite databases.
+  Running it against a leftover SQLite file while cbpolicyd uses MySQL would let admins edit rules that
+  aren't enforced. Check `grep -i '^DSN' /opt/zimbra/conf/cbpolicyd.conf`.
 - **No two-factor authentication.** Compensate with SSH/VPN access, which can have its own MFA.
 - **Users and passwords live in a file.** There's no LDAP/SSO integration.
 - **Sessions are in memory.** A restart signs everyone out (deliberately).

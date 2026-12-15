@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+### Documentation
+- New **Zimbra setup guide** (`docs/ZIMBRA-SETUP.md`): enable cbpolicyd with the official procedure, verify the
+  Postfix hook, choose modules, install policyd-ui, TLS/firewall, retire the PHP WebUI, multi-server, upgrades.
+- New **Module reference** (`docs/MODULE-REFERENCE.md`): every module, field, Zimbra switch and restart
+  requirement, with worked examples and safe testing.
+- The **SQLite-only** limitation is now stated clearly in every document, with a command to check
+  cbpolicyd's database backend.
+
 ## [2.1.0] - 2026-12-15
 ### Added
 - A look and feel inspired by admin consoles such as Zimbra's: navy top bar, navigation tree with

@@ -18,7 +18,13 @@ everyday tasks mail admins actually do.
 - [Read-only accounts](#read-only-accounts)
 - [Common tasks (recipes)](#common-tasks-recipes)
 
+> policyd-ui edits cbpolicyd's **SQLite** database directly; MySQL/MariaDB/PostgreSQL back-ends aren't
+> supported (see [ARCHITECTURE.md › Limitations](ARCHITECTURE.md#limitations)).
+>
 > The screenshots use the fictitious demo database from `scripts/make_demo_db.py`.
+>
+> For every field of every module, the Zimbra commands to enable modules, and worked examples, see the
+> **[Module reference](MODULE-REFERENCE.md)**.
 
 ---
 

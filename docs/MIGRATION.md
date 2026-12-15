@@ -3,6 +3,10 @@
 policyd-ui works on the same database as the PHP "PolicyD Web Administration" WebUI, so
 there's no data to migrate. Install it, check it, then remove PHP.
 
+> The PHP WebUI can be configured for MySQL; **policyd-ui works with SQLite only**. If your WebUI's
+> `includes/config.php` or `grep -i '^DSN' /opt/zimbra/conf/cbpolicyd.conf` points to MySQL/MariaDB, keep using the PHP WebUI for
+> that installation.
+
 ## Page mapping
 
 | PHP WebUI menu | PHP page | policyd-ui |
@@ -28,8 +32,8 @@ Disable / Delete** buttons, and each list has an **Add** panel underneath.
 
 ## Steps
 
-1. **Install policyd-ui** as described in [INSTALL.md](INSTALL.md), including the test against a
-   copy.
+1. **Install policyd-ui** as described in [INSTALL.md](INSTALL.md) (or the Zimbra-specific
+   [ZIMBRA-SETUP.md](ZIMBRA-SETUP.md)), including the test against a copy.
 2. **Compare.** Open both consoles side by side and check that every page shows the same rows.
 3. **Run both for a while** if you like. They edit the same database, so a change in one shows up
    in the other after a page reload.

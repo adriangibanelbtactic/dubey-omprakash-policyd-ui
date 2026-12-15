@@ -18,6 +18,13 @@ read-only accounts, live quota usage and an audit trail.
 > independent community project. Its look is *inspired by* admin consoles such as Zimbra's, but it
 > uses no Zimbra code, logos or assets.
 
+> **Database support: SQLite only.** policyd-ui has **no database of its own**. It reads and writes
+> the SQLite database that cbpolicyd already uses (Zimbra default:
+> `/opt/zimbra/data/cbpolicyd/db/cbpolicyd.sqlitedb`), with Python's built-in `sqlite3` module. If your
+> cbpolicyd runs on **MySQL/MariaDB or PostgreSQL**, for example one shared database for several MTAs,
+> policyd-ui **can't manage it**. Check your backend with `grep -i '^DSN' /opt/zimbra/conf/cbpolicyd.conf`:
+> `DBI:SQLite:…` is supported, while `DBI:mysql:…` or `DBI:Pg:…` is not.
+
 ---
 
 ## Contents
@@ -27,6 +34,7 @@ read-only accounts, live quota usage and an audit trail.
 - [Quick start (demo in 60 seconds)](#quick-start-demo-in-60-seconds)
 - [Installing on a mail server](#installing-on-a-mail-server)
 - [Compatibility](#compatibility)
+- [Limitations](#limitations)
 - [Security at a glance](#security-at-a-glance)
 - [Documentation](#documentation)
 - [Project layout](#project-layout)
@@ -110,7 +118,8 @@ Open <http://127.0.0.1:8099/> and sign in as `admin` / `demo-admin-pass` (full a
 ## Installing on a mail server
 
 The short version for Zimbra on Rocky/RHEL 8–9 or Ubuntu 20.04–24.04. The full guide, with
-every step explained, is in **[docs/INSTALL.md](docs/INSTALL.md)**.
+every step explained, is in **[docs/INSTALL.md](docs/INSTALL.md)**. If cbpolicyd isn't enabled on
+your Zimbra server yet, start with the **[Zimbra setup guide](docs/ZIMBRA-SETUP.md)**.
 
 ```bash
 sudo mkdir -p /opt/policyd-ui /etc/policyd-ui
@@ -134,13 +143,31 @@ ssh -L 8099:127.0.0.1:8099 you@mail.example.com    # then open http://127.0.0.1:
 | Component | Supported |
 |---|---|
 | Python | 3.9 – 3.13 (tested in CI). The standard library only. |
-| cbpolicyd | 2.0.x / 2.1.x schema, SQLite backend (Zimbra's default) |
+| cbpolicyd | 2.0.x / 2.1.x schema, **SQLite backend only** (Zimbra's default). MySQL/MariaDB/PostgreSQL back-ends are **not supported**. |
 | Zimbra | 8.8.15 and 9.x/10.x (FOSS and Network Edition), any build that ships cbpolicyd |
 | OS | Rocky/Alma/RHEL 8–9, Ubuntu 20.04–24.04, or any Linux with systemd and Python 3.9+ |
 | Browsers | any current browser (no JavaScript required) |
 
+> **Which database does my cbpolicyd use?** Run `grep -i '^DSN' /opt/zimbra/conf/cbpolicyd.conf` on the mail server. `DBI:SQLite:…`
+> works with policyd-ui; `DBI:mysql:…` or `DBI:Pg:…` doesn't (yet).
+>
 > On **CentOS 7**, the system Python is 3.6, which is too old. Run policyd-ui on the new server, or
 > see [INSTALL.md › Older systems](docs/INSTALL.md#older-systems-centos-7).
+
+## Limitations
+
+- **SQLite only.** policyd-ui edits cbpolicyd's SQLite database directly and has no database of its own.
+  cbpolicyd set up on MySQL/MariaDB/PostgreSQL (e.g. shared by several MTAs) can't be managed. Supporting
+  them would need a database driver, which conflicts with the *standard library only* rule, so it would
+  come as an optional extra if at all.
+- **One database per installation.** With several Zimbra MTAs on SQLite, each MTA has its own database,
+  so install policyd-ui on each (see [ZIMBRA-SETUP.md › Multi-server](docs/ZIMBRA-SETUP.md#part-e-multi-server-zimbra)).
+- **Amavis rules are ignored by Zimbra's Amavis.** The page is there for completeness
+  (see [MODULE-REFERENCE.md › Part 9](docs/MODULE-REFERENCE.md#part-9-amavis-rules-and-why-zimbra-ignores-them)).
+- No two-factor authentication or LDAP/SSO login. Keep the console behind an SSH tunnel or VPN.
+
+Full list: [ARCHITECTURE.md › Limitations](docs/ARCHITECTURE.md#limitations) and
+[SECURITY.md › Known limitations](docs/SECURITY.md#known-limitations).
 
 ## Security at a glance
 
@@ -161,9 +188,11 @@ vulnerability, see [SECURITY.md](SECURITY.md).
 
 | Document | What's inside |
 |---|---|
+| [docs/ZIMBRA-SETUP.md](docs/ZIMBRA-SETUP.md) | **Zimbra end to end:** enable cbpolicyd, choose modules, install policyd-ui, TLS/firewall, retire the PHP WebUI, multi-server, upgrades |
 | [docs/INSTALL.md](docs/INSTALL.md) | Requirements, step-by-step install, access methods, upgrades, uninstall |
 | [docs/CONFIGURATION.md](docs/CONFIGURATION.md) | Every configuration option, user management, examples |
 | [docs/USER-GUIDE.md](docs/USER-GUIDE.md) | How cbpolicyd works, every page explained with screenshots, common tasks |
+| [docs/MODULE-REFERENCE.md](docs/MODULE-REFERENCE.md) | Every module in depth: Zimbra switches, restarts, all fields, worked examples, safe testing |
 | [docs/MIGRATION.md](docs/MIGRATION.md) | Moving from the PHP WebUI and removing PHP from your mail server |
 | [docs/SECURITY.md](docs/SECURITY.md) | Threat model, security controls, hardening checklist |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Design decisions, how it works internally, extending it |

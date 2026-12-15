@@ -16,7 +16,7 @@ journalctl -u policyd-ui -n 50 --no-pager
 | `Config needs at least one admin under [users]` | Add an admin line made with `hash-password`. |
 | `User '…': hash must come from 'policyd_ui.py hash-password'` | A plain-text password was pasted. Generate a hash instead. |
 | `Invalid user name in [users]` | Use only letters, digits and `. _ @ -` (at most 64 characters). |
-| `Database not found: …` | Wrong `path`, or cbpolicyd was never initialised. Check `ls /opt/zimbra/data/cbpolicyd/db/`. |
+| `Database not found: …` | Wrong `path`, cbpolicyd was never initialised, **or cbpolicyd uses MySQL/MariaDB instead of SQLite** (not supported). Check `ls /opt/zimbra/data/cbpolicyd/db/` and `grep -i '^DSN' /opt/zimbra/conf/cbpolicyd.conf`. |
 | `No '*policies' table found` | The file isn't a cbpolicyd database, or the prefix is unusual. Set `table_prefix` explicitly. |
 | `Required table missing: policy_members` | The database is incomplete or uses a different prefix. Check `--check` and `table_prefix`. |
 | `OSError: [Errno 98] Address already in use` | Another process uses the port. Change `port` or stop the other process (`ss -ltnp | grep 8099`). |
@@ -58,6 +58,15 @@ Run `hash-password`, replace the line in the config, and `systemctl restart poli
 **Can several admins work at once?**
 Yes. Writes are serialised and each change is one transaction. The last save wins. Reload before
 editing an item someone else may be changing.
+
+**Does policyd-ui have its own database? Does it support MySQL/MariaDB?**
+No to both. It edits cbpolicyd's existing **SQLite** database directly; users live in the config file
+and sessions in memory. If `grep -i '^DSN' /opt/zimbra/conf/cbpolicyd.conf` shows `DBI:mysql:` or `DBI:Pg:`, policyd-ui can't
+manage that installation.
+
+**I changed rules in policyd-ui but cbpolicyd behaves as before, and the DSN shows mysql.**
+policyd-ui is editing a leftover SQLite file that cbpolicyd no longer reads. Stop policyd-ui. It
+doesn't support that setup.
 
 **Does it work without Zimbra?**
 Yes, with any cbpolicyd that uses SQLite. See

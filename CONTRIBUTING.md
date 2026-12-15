@@ -35,6 +35,13 @@ The suite builds a throw-away database from `schema/cbpolicyd-sqlite.sql`, start
 on a random port and exercises every page, every action and the security controls. CI runs it on
 Python 3.9–3.13.
 
+## Database back-ends
+
+policyd-ui supports **SQLite only**, through the standard-library `sqlite3` module. Contributions adding
+MySQL/MariaDB/PostgreSQL are welcome **only as an optional extra**: the driver must be imported lazily,
+the SQLite path must keep working with zero dependencies, and CI must still pass without the driver
+installed.
+
 ## Adding support for another cbpolicyd table
 
 See [docs/ARCHITECTURE.md › Extending policyd-ui](docs/ARCHITECTURE.md#extending-policyd-ui).

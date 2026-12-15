@@ -45,6 +45,10 @@ disk.
 
 ## [database]
 
+> **SQLite only.** `path` must point to the SQLite file cbpolicyd actually uses (check with
+> `grep -i '^DSN' /opt/zimbra/conf/cbpolicyd.conf`). policyd-ui has no database of its own, and MySQL/MariaDB/PostgreSQL back-ends
+> aren't supported.
+
 | Key | Default | Description |
 |---|---|---|
 | `path` | *(required)* | cbpolicyd's SQLite database. On Zimbra: `/opt/zimbra/data/cbpolicyd/db/cbpolicyd.sqlitedb`. |

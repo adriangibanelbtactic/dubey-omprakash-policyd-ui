@@ -25,7 +25,7 @@ This guide installs policyd-ui on a Zimbra mail server that runs cbpolicyd. Each
 |---|---|
 | Linux with **systemd** | to run policyd-ui as a hardened service |
 | **Python 3.9+** at `/usr/bin/python3` | the application is pure Python standard library |
-| **cbpolicyd with a SQLite database** | policyd-ui edits that database directly |
+| **cbpolicyd with a SQLite database** (MySQL/MariaDB/PostgreSQL not supported) | policyd-ui has no database of its own and edits cbpolicyd's SQLite file directly |
 | Shell access as root (sudo) | to install files and the service |
 | SSH or VPN access from your workstation | the console listens on localhost by default |
 
@@ -47,14 +47,30 @@ You don't need pip, a virtualenv, PHP, Apache or Node.js.
 
 ## 2. Check that cbpolicyd uses SQLite
 
-Zimbra's cbpolicyd uses SQLite by default:
+policyd-ui works **only with a SQLite database**. Zimbra's cbpolicyd uses SQLite by default, but it
+can be reconfigured to MySQL/MariaDB (Zimbra's wiki suggests that for busy or multi-MTA systems).
+Check which one yours uses:
 
 ```bash
+grep -i '^DSN' /opt/zimbra/conf/cbpolicyd.conf
 ls -l /opt/zimbra/data/cbpolicyd/db/cbpolicyd.sqlitedb
 ```
 
-If the file exists, you're set. If you configured cbpolicyd with MySQL or PostgreSQL, policyd-ui
-can't manage it yet (see [ARCHITECTURE.md › Limitations](ARCHITECTURE.md#limitations)).
+| `DSN` line shows | Database file exists | Result |
+|---|---|---|
+| `DBI:SQLite:dbname=/opt/zimbra/data/cbpolicyd/db/cbpolicyd.sqlitedb` | yes | ✅ supported, continue |
+| `DBI:mysql:…` (MySQL/MariaDB) or `DBI:Pg:…` (PostgreSQL) | – | ❌ **not supported**: policyd-ui can't manage this installation |
+| no output | – | cbpolicyd isn't enabled yet, see below |
+
+> Pointing policyd-ui at an old SQLite file while cbpolicyd actually uses MySQL would show and edit
+> rules that cbpolicyd **ignores**. Always check the `DSN` line first.
+
+See [ARCHITECTURE.md › Limitations](ARCHITECTURE.md#limitations).
+
+**cbpolicyd not enabled yet, or not sure?** Follow the
+**[Zimbra setup guide](ZIMBRA-SETUP.md)** first. It enables cbpolicyd with the official Zimbra
+procedure, verifies the Postfix hook, chooses modules and reviews the sample policies, then returns
+here.
 
 Also make sure cbpolicyd is enabled. policyd-ui only edits its rules; it doesn't run the daemon:
 
@@ -264,7 +280,7 @@ CentOS 7 (end of life since June 2024) ships Python 3.6, which is too old. You h
 
 ## Non-Zimbra cbpolicyd installations
 
-policyd-ui works with any cbpolicyd that uses SQLite:
+policyd-ui works with any cbpolicyd that uses **SQLite** (MySQL/MariaDB/PostgreSQL back-ends are not supported):
 
 - Set `[database] path` to your database file.
 - Set `table_prefix` if you use one. The default `auto` detects it.

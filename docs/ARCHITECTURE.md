@@ -47,6 +47,18 @@ How policyd-ui is built, and why.
 
 policyd-ui never talks to cbpolicyd or Postfix directly. The database is the only interface.
 
+## Where data lives
+
+policyd-ui has **no database of its own**:
+
+| Data | Stored in |
+|---|---|
+| cbpolicyd rules and counters | cbpolicyd's own SQLite database, read and written directly |
+| Users and password hashes | the config file (`[users]`, `[viewers]`) |
+| Login sessions | process memory only |
+| Audit trail | the log file (`[log] audit_log`) |
+| Daily safety copies | SQLite files in `[database] backup_dir` |
+
 ## Code tour
 
 `policyd_ui.py` is organised top to bottom:
@@ -163,8 +175,14 @@ To support another cbpolicyd table:
 
 ## Limitations
 
-- **SQLite only.** MySQL/PostgreSQL back-ends of cbpolicyd aren't supported. The SQL is mostly
-  portable, but connection handling and schema introspection are SQLite-specific.
+- **SQLite only.** policyd-ui works directly on cbpolicyd's SQLite database through Python's built-in
+  `sqlite3` module. MySQL/MariaDB/PostgreSQL back-ends of cbpolicyd aren't supported, for two reasons:
+  - Talking to them needs a third-party driver, which breaks the *standard library only* goal.
+  - Schema introspection (`PRAGMA table_info`), the online backup and the locking behaviour are
+    SQLite-specific.
+
+  Support could come later as an **optional** extra (driver installed only by those who need it). The
+  SQL used for rules is mostly portable.
 - **Learned tracking tables are not shown:** HELO tracking and greylisting triplets. Quota and
   accounting counters are shown.
 - **Values typed into a form are lost when validation fails.** The error message says which field
