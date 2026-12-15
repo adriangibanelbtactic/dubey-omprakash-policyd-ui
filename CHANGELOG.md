@@ -5,6 +5,8 @@ All notable changes to this project are documented here. The format follows
 [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+## [2.1.1] - 2026-12-15
 ### Security
 - Redirect targets are now rebuilt only from internal page names, module keys and integers. Nothing from
   the request is copied into the `Location` header, which rules out header injection and open redirects by
