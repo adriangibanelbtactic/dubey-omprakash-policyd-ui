@@ -6,7 +6,7 @@ policyd-ui replaces the old PHP "PolicyD Web Administration" WebUI with a single
 that uses only the standard library. It covers every module of that WebUI and adds a real login,
 read-only accounts, live quota usage and an audit trail.
 
-![CI](https://img.shields.io/badge/tests-unittest-blue) ![Python](https://img.shields.io/badge/python-3.9%2B-blue) ![Dependencies](https://img.shields.io/badge/dependencies-none-brightgreen) ![License](https://img.shields.io/badge/license-MIT-green)
+![CI](https://github.com/dubey-omprakash/policyd-ui/actions/workflows/ci.yml/badge.svg) ![Python](https://img.shields.io/badge/python-3.9%2B-blue) ![Dependencies](https://img.shields.io/badge/dependencies-none-brightgreen) ![License](https://img.shields.io/badge/license-MIT-green)
 
 | Sign in | Dashboard |
 |---|---|
