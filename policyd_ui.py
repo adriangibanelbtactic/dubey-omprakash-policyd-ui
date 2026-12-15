@@ -1353,15 +1353,25 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         log.debug("%s %s", self.client_address[0], fmt % args)
 
+    @staticmethod
+    def header_value(value):
+        """Defence in depth against HTTP response splitting: header values must never contain
+        CR/LF. Callers already only pass server-built values (redirects go through safe_path(),
+        which re-encodes the query string), so this should never trigger."""
+        value = str(value)
+        if "\r" in value or "\n" in value or "\x00" in value:
+            raise ValueError("illegal character in HTTP header value")
+        return value
+
     def send(self, status, body, ctype="text/html; charset=utf-8", headers=None, cookies=()):
         data = body.encode("utf-8") if isinstance(body, str) else body
         self.send_response(status)
         for k, v in SEC_HEADERS.items():
             self.send_header(k, v)
         for k, v in (headers or {}).items():
-            self.send_header(k, v)
+            self.send_header(k, self.header_value(v))
         for c in cookies:
-            self.send_header("Set-Cookie", c)
+            self.send_header("Set-Cookie", self.header_value(c))
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()

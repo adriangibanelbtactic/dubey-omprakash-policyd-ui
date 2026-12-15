@@ -334,6 +334,21 @@ class PolicydUITest(unittest.TestCase):
         loc, _ = self.a.act("create", back="https://evil.example/", m="helo_bl", f_Helo="evil.test", f_Comment="")
         self.assertTrue(loc.startswith("/"))
 
+    def test_no_header_injection_in_redirects(self):
+        # CR/LF smuggled into "next" (login) and "back" (actions) must come back percent-encoded
+        c = Client(self.port)
+        st, h, _ = c.req("/login", {"username": ADMIN[0], "password": ADMIN[1],
+                                     "next": "/list?m=quotas&x=%0d%0aSet-Cookie:%20evil=1"})
+        self.assertEqual(st, 303)
+        self.assertNotIn("\r", h["Location"])
+        self.assertNotIn("\n", h["Location"])
+        self.assertNotIn("evil=1", h.get("Set-Cookie", ""))
+        loc, _ = self.a.act("toggle", back="/list?m=helo_bl&y=a\r\nX-Injected: 1", m="helo_bl", id=3)
+        self.a.act("toggle", m="helo_bl", id=3)
+        self.assertNotIn("\n", loc)
+        self.assertNotIn("\r", loc)
+        self.assertRaises(ValueError, policyd_ui.Handler.header_value, "a\r\nb")
+
     def test_daily_backup_created(self):
         self.a.act("toggle", m="helo_bl", id=2)
         self.a.act("toggle", m="helo_bl", id=2)
