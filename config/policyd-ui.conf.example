@@ -1,0 +1,43 @@
+# /etc/policyd-ui/policyd-ui.conf   (owner root:zimbra, mode 0640)
+
+[server]
+# Default: localhost only. Reach it with an SSH tunnel:
+#   ssh -L 8099:127.0.0.1:8099 you@mail.example.com   then open http://127.0.0.1:8099/
+# To reach it directly over your VPN instead, bind to the server's PRIVATE IP, set
+# tls_cert/tls_key, and allow the port only from VPN/office CIDRs in the security group.
+bind = 127.0.0.1
+port = 8099
+tls_cert =
+tls_key =
+# Example using Zimbra's own certificate (readable by the zimbra user):
+# tls_cert = /opt/zimbra/ssl/zimbra/commercial/commercial.crt
+# tls_key  = /opt/zimbra/ssl/zimbra/commercial/commercial.key
+# Mark the session cookie "Secure": auto = only when TLS is configured, yes, no
+cookie_secure = auto
+
+[session]
+# Log out after this many seconds of inactivity
+idle_timeout = 1800
+# Force a new login after this many seconds, whatever the activity
+max_lifetime = 43200
+
+[database]
+path = /opt/zimbra/data/cbpolicyd/db/cbpolicyd.sqlitedb
+# "auto" detects the table prefix from the database. Set explicitly if needed.
+table_prefix = auto
+# A copy of the database is taken before the first change of each day.
+backup_dir = /opt/zimbra/data/cbpolicyd/ui-backups
+backup_keep = 14
+
+# Administrators: full read/write. One line per user:  username = <hash>
+# Generate each hash with:  python3 /opt/policyd-ui/policyd_ui.py hash-password
+[users]
+admin = pbkdf2_sha256$CHANGE_ME
+
+# Read-only users (e.g. helpdesk): can look at everything, cannot change or reset anything.
+[viewers]
+# helpdesk = pbkdf2_sha256$CHANGE_ME
+
+[log]
+# Logins, logouts, failed logins and every change (who/what/when) are written here.
+audit_log = /opt/zimbra/log/policyd-ui.log

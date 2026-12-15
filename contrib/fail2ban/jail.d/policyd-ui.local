@@ -1,0 +1,9 @@
+# fail2ban jail for policyd-ui (adjust port if you changed it)
+[policyd-ui]
+enabled  = true
+port     = 8099
+filter   = policyd-ui
+logpath  = /opt/zimbra/log/policyd-ui.log
+maxretry = 5
+findtime = 600
+bantime  = 3600

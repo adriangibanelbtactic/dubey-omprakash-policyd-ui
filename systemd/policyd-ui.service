@@ -1,0 +1,38 @@
+[Unit]
+Description=policyd-ui - web UI for cbpolicyd (no PHP)
+After=network-online.target zimbra.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=zimbra
+Group=zimbra
+# System Python from Rocky 9 (not Zimbra's), standard library only.
+ExecStart=/usr/bin/python3 /opt/policyd-ui/policyd_ui.py --config /etc/policyd-ui/policyd-ui.conf
+Restart=on-failure
+RestartSec=5
+
+# Hardening: the process can only write to the cbpolicyd data dir and its log file.
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+ReadWritePaths=/opt/zimbra/data/cbpolicyd /opt/zimbra/log/policyd-ui.log
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target

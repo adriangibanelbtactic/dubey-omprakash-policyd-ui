@@ -1,0 +1,19 @@
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+
+# local runs / demo output - never commit real databases, configs or logs
+demo/
+*.sqlitedb
+*.sqlitedb-journal
+*.sqlitedb-wal
+*.sqlitedb-shm
+*.db
+*.log
+policyd-ui.conf
+!config/policyd-ui.conf.example
+backups/
+ui-backups/
+.DS_Store
