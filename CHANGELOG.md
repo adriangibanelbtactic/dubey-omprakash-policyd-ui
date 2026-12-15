@@ -11,7 +11,9 @@ All notable changes to this project are documented here. The format follows
   construction. (CodeQL *HTTP Response Splitting*)
 - The session cookie value is generated in the request handler and validated before use; it never derives
   from login input. (CodeQL *Construction of a cookie using user-supplied input*)
-- Header values containing CR/LF/NUL are refused as a last line of defence.
+- Header values containing CR/LF/NUL are refused as a last line of defence. The check is a module-level
+  function rather than a static method of the request handler, so static analysis no longer mistakes its
+  argument for the incoming request.
 - CI workflow runs with a read-only token (`permissions: contents: read`). (CodeQL *Workflow does not contain permissions*)
 
 ### Changed

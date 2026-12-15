@@ -347,7 +347,7 @@ class PolicydUITest(unittest.TestCase):
         self.a.act("toggle", m="helo_bl", id=3)
         self.assertNotIn("\n", loc)
         self.assertNotIn("\r", loc)
-        self.assertRaises(ValueError, policyd_ui.Handler.header_value, "a\r\nb")
+        self.assertRaises(ValueError, policyd_ui.header_value, "a\r\nb")
 
     def test_redirect_targets_are_rebuilt(self):
         sp = policyd_ui.safe_path
