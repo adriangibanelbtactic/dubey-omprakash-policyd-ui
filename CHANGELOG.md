@@ -5,6 +5,8 @@ All notable changes to this project are documented here. The format follows
 [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+## [2.2.0] - 2026-12-16
 ### Added
 - **Installation check.** policyd-ui reads cbpolicyd's `cbpolicyd.conf` and amavisd's `amavisd.conf`
   (read-only, re-read when they change) to tell which features are really in use on the server.

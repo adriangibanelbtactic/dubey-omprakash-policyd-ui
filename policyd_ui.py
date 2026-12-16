@@ -44,7 +44,7 @@ import threading
 import time
 import urllib.parse
 
-VERSION = "2.1.1"
+VERSION = "2.2.0"
 MAX_BODY = 256 * 1024
 PBKDF2_ITERATIONS = 310000
 IP_FAILS, IP_WINDOW = 5, 300          # 5 failures per IP in 5 minutes -> locked for the window
