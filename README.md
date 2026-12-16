@@ -88,6 +88,9 @@ policyd-ui fixes all of that:
 - **Schema-aware.** Modules appear only if their tables exist. HELO, SPF, Greylisting, Accounting
   and Amavis forms are built from the real table columns, so extra columns in your build still
   show up.
+- **Knows your installation.** Reads `cbpolicyd.conf` and `amavisd.conf` (read-only): modules that are
+  switched off are tagged *module off*, and the Amavis pages are greyed out when amavisd doesn't use
+  cbpolicyd.
 - **Inherit / yes / no** for cbpolicyd's three-state settings, and **inherit / merge / overwrite**
   for every Amavis setting.
 - **Safe by default.**
@@ -162,8 +165,9 @@ ssh -L 8099:127.0.0.1:8099 you@mail.example.com    # then open http://127.0.0.1:
   come as an optional extra if at all.
 - **One database per installation.** With several Zimbra MTAs on SQLite, each MTA has its own database,
   so install policyd-ui on each (see [ZIMBRA-SETUP.md › Multi-server](docs/ZIMBRA-SETUP.md#part-e-multi-server-zimbra)).
-- **Amavis rules are ignored by Zimbra's Amavis.** The page is there for completeness
-  (see [MODULE-REFERENCE.md › Part 9](docs/MODULE-REFERENCE.md#part-9-amavis-rules-and-why-zimbra-ignores-them)).
+- **Amavis rules are ignored by Zimbra's Amavis.** policyd-ui detects this and shows the Amavis pages
+  greyed out and read-only, with the reason. They become editable on servers where amavisd is integrated
+  with cbpolicyd (see [MODULE-REFERENCE.md › Part 9](docs/MODULE-REFERENCE.md#part-9-amavis-rules-and-why-zimbra-ignores-them)).
 - No two-factor authentication or LDAP/SSO login. Keep the console behind an SSH tunnel or VPN.
 
 Full list: [ARCHITECTURE.md › Limitations](docs/ARCHITECTURE.md#limitations) and

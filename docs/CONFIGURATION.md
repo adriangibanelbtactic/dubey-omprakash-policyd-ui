@@ -11,6 +11,7 @@ elsewhere with `--config PATH`. The annotated template is
 - [\[session\]](#session)
 - [\[database\]](#database)
 - [\[users\] and \[viewers\]](#users-and-viewers)
+- [\[integration\]](#integration)
 - [\[log\]](#log)
 - [Command-line options](#command-line-options)
 - [Example configurations](#example-configurations)
@@ -83,6 +84,41 @@ out immediately**, delete their line and restart. That also ends all sessions.
 
 **Forgotten admin password:** generate a new hash, replace the line, and restart.
 
+## [integration]
+
+Read-only checks of the installation, so the console can show which features are really in use. The
+files are never written, and are re-read automatically when they change: no restart needed.
+
+| Key | Default | Description |
+|---|---|---|
+| `cbpolicyd_conf` | `/opt/zimbra/conf/cbpolicyd.conf` | cbpolicyd's config file. Each module section (`[Quotas]`, `[Amavis]`, ...) has `enable=1` or `enable=0`, which tells which modules are switched on. Empty = don't check. |
+| `amavisd_conf` | `/opt/zimbra/conf/amavisd.conf` | amavisd's main config. Checked for an (uncommented) line that includes cbpolicyd's `amavisd-policyd.pm`. Empty = don't check. |
+| `amavis` | `auto` | `auto` detects, `enabled` / `disabled` override the detection for the Amavis pages. |
+
+**Amavis pages.** Amavis rules only take effect when **both** are true: the Amavis module is on in
+cbpolicyd, *and* amavisd has been patched and set up to include cbpolicyd's `amavisd-policyd.pm`.
+Zimbra's bundled amavisd isn't, so on Zimbra the result is normally *not in use*.
+
+| State | When | What the Amavis pages do |
+|---|---|---|
+| **Not in use** | module off, or no hook in `amavisd.conf`, or `amavis = disabled` | Warning banner with the reasons. Existing rules are listed and can be opened; every option is shown **greyed out**. Add, edit, enable/disable and delete are refused, also by the server. |
+| **In use** | module on and hook found, or `amavis = enabled` | Work normally. |
+| **Unknown** | a file is missing or unreadable (e.g. not a Zimbra server) | Note that the integration couldn't be confirmed. Editing stays available. |
+
+![Amavis not in use](screenshots/25-amavis-not-in-use.png)
+
+**Other modules.** A module switched off in cbpolicyd gets a **module off** tag in the navigation tree
+and on the dashboard, and its pages show a banner with the command to switch it on. Its rules stay
+editable, so you can prepare them before turning the module on.
+
+![Module off](screenshots/26-module-off.png)
+
+**Not on Zimbra?** Point the keys at your own files, for example
+`cbpolicyd_conf = /etc/cluebringer/cluebringer.conf` and `amavisd_conf = /etc/amavisd/amavisd.conf`.
+Only that one amavisd file is checked; if your hook is included from another file (for example
+Debian's `/etc/amavis/conf.d/`), point `amavisd_conf` at the file with the include line, or set
+`amavis = enabled`. The service user must be able to read both files.
+
 ## [log]
 
 | Key | Default | Description |
@@ -116,7 +152,7 @@ policyd_ui.py [run|hash-password] [--config PATH] [--check] [--verbose] [--versi
 | `run` (default) | Start the web server. |
 | `hash-password` | Prompt for a password and print its PBKDF2 hash. Needs no config. |
 | `--config PATH` | Config file (default `/etc/policyd-ui/policyd-ui.conf`). |
-| `--check` | Validate the config and database, list the modules found, then exit. Run it after every install, upgrade or Zimbra upgrade. |
+| `--check` | Validate the config and database, list the modules found, the cbpolicyd module switches and the Amavis integration state, then exit. Run it after every install, upgrade or Zimbra upgrade. |
 | `--verbose` | Also log every HTTP request (debug level). |
 | `--version` | Print the version. |
 

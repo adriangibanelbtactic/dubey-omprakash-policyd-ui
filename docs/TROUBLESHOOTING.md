@@ -34,6 +34,9 @@ journalctl -u policyd-ui -n 50 --no-pager
 | **Your account is read-only.** | You're logged in as a `[viewers]` account. |
 | **Policy is still used by: …** | Delete or move the listed rules first, or simply **Disable** the policy. |
 | **Group %x is referenced by N policy member(s)** | Edit those policy members first. The group page lists the policies. |
+| **Amavis Rules cannot be changed: this feature is not available in the current installation** | amavisd isn't integrated with cbpolicyd, so Amavis rules would have no effect. The banner on the Amavis page lists the reasons found. Normal on Zimbra. If you do run a patched amavisd that includes `amavisd-policyd.pm` from another file, set `amavis = enabled` in `[integration]`. |
+| **The X module is switched off in cbpolicyd** (banner) | The module is `enable=0` in `cbpolicyd.conf`. Rules are saved but not enforced until you switch it on with the command shown, as `zimbra`. |
+| **Could not confirm that amavisd uses these rules** (note) | `cbpolicyd.conf` or `amavisd.conf` couldn't be read: wrong path in `[integration]`, a non-Zimbra layout, or permissions. `--check` shows which file. Editing stays available. |
 | **An entry with that value already exists** | HELO blacklist/whitelist and greylisting whitelist entries, and group names, must be unique. |
 
 ## FAQ
@@ -47,6 +50,18 @@ cbpolicyd reads the database as mail flows, so changes normally apply at once. C
 policy and the rule are *active*, that the members match the message, and that a higher-priority
 policy with *Stop after this quota* isn't winning. As a last resort, run
 `su - zimbra -c "zmcbpolicydctl restart"`.
+
+**I switched a module on, but policyd-ui still shows *module off*.**
+policyd-ui reads `/opt/zimbra/conf/cbpolicyd.conf`, which Zimbra regenerates after the `zmprov`
+change (zmconfigd, usually within a minute or two, or when cbpolicyd is restarted). Check `grep -A1 '^\[Greylisting\]' /opt/zimbra/conf/cbpolicyd.conf`
+(using your module's name): once it shows `enable=1`, reload the page. No restart of policyd-ui is
+needed. Run `zmcbpolicydctl restart` so cbpolicyd itself uses the new setting.
+
+**Why is the Amavis page greyed out? Can I enable it?**
+Because Zimbra's amavisd doesn't take its settings from cbpolicyd, so saving Amavis rules would
+change nothing. Manage spam levels, sender lists and banned files with Zimbra's own settings
+instead: see [MODULE-REFERENCE.md › Part 9](MODULE-REFERENCE.md#part-9-amavis-rules-and-why-zimbra-ignores-them).
+Switching on `zimbraCBPolicydAmavisEnabled` alone doesn't help: amavisd would also need patching.
 
 **"Est. now" differs from what cbpolicyd enforces.**
 It's an estimate based on cbpolicyd's linear decay and the server clock. *Stored* is the exact

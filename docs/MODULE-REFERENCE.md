@@ -78,7 +78,9 @@ grep -A1 -E '^\[(AccessControl|CheckHelo|CheckSPF|Greylisting|Quotas|Accounting|
 ```
 
 The second command shows what cbpolicyd is **actually running with** (`enable=1` means on), so
-treat it as authoritative.
+treat it as authoritative. policyd-ui reads the same file: modules that are off are tagged
+**module off** in its navigation, and their pages show the command to switch them on
+([CONFIGURATION.md › \[integration\]](CONFIGURATION.md#integration)).
 
 | UI menu | Module | Zimbra attribute | Config section |
 |---|---|---|---|
@@ -732,6 +734,13 @@ its settings, and Zimbra's Amavis isn't. Check it on your server:
 ```bash
 grep -il policyd /opt/zimbra/conf/amavisd.conf*    # no output = Amavis doesn't use cbpolicyd
 ```
+
+policyd-ui runs this check for you. It reads `amavisd.conf` and `cbpolicyd.conf`, and when the
+integration isn't there it shows the Amavis pages **greyed out** with the reasons, and refuses
+changes. If you do run a patched amavisd with cbpolicyd's `amavisd-policyd.pm`, the pages are
+editable as normal.
+
+![Amavis not in use](screenshots/25-amavis-not-in-use.png)
 
 Rows such as *"Default system amavis policy"* are usually sample data created when cbpolicyd was
 set up. Leave the module off, and manage Amavis through **Zimbra's own settings**, which its Amavis

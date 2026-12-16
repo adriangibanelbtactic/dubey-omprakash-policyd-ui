@@ -141,7 +141,8 @@ grep -A1 -E '^\[(AccessControl|CheckHelo|CheckSPF|Greylisting|Quotas|Accounting|
 ```
 
 The `grep` on `cbpolicyd.conf` is the definitive check, because that file is what cbpolicyd actually
-runs with. Each module and its fields are explained in the [Module reference](MODULE-REFERENCE.md).
+runs with. policyd-ui reads the same file: modules set to `enable=0` are tagged **module off** in its
+navigation, and the Amavis pages are greyed out because Zimbra's amavisd doesn't use cbpolicyd. Each module and its fields are explained in the [Module reference](MODULE-REFERENCE.md).
 
 ### Step 5: Review the default policies and groups
 
@@ -245,6 +246,8 @@ standard install:
 | `[database] table_prefix` | `auto` (Zimbra uses no prefix) |
 | `[database] backup_dir` | `/opt/zimbra/data/cbpolicyd/ui-backups` |
 | `[log] audit_log` | `/opt/zimbra/log/policyd-ui.log` |
+| `[integration] cbpolicyd_conf` | `/opt/zimbra/conf/cbpolicyd.conf` (read-only: which modules are on) |
+| `[integration] amavisd_conf` | `/opt/zimbra/conf/amavisd.conf` (read-only: is Amavis integrated) |
 | Service user (systemd unit) | `zimbra`, which owns the database |
 | Writable paths (systemd unit) | `/opt/zimbra/data/cbpolicyd`, `/opt/zimbra/log/policyd-ui.log` |
 
@@ -384,7 +387,8 @@ kept, so re-enabling restores your rules. Stop policyd-ui as well:
 - [ ] `postconf smtpd_recipient_restrictions` contains `check_policy_service inet:127.0.0.1:10031` **once**.
 - [ ] `cbpolicyd.conf` shows `enable=1` exactly for the modules you want.
 - [ ] Groups `internal_domains` and `internal_ips` contain your real domains and networks.
-- [ ] `policyd_ui.py --check` lists the expected tables. `systemctl status policyd-ui` is **active**.
+- [ ] `policyd_ui.py --check` lists the expected tables and the module switches you expect, and reports `Amavis integration: unavailable`. `systemctl status policyd-ui` is **active**.
+- [ ] In the console, only the modules you switched off show *module off*, and Amavis shows *not in use*.
 - [ ] policyd-ui is reachable only through the SSH tunnel or VPN. Port 8099 isn't open to the internet.
 - [ ] fail2ban jail `policyd-ui` is active.
 - [ ] A test with the `nc` query (Step 3) returns `action=…`.

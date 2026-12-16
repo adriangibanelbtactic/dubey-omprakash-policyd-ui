@@ -448,6 +448,97 @@ MODULE_SPECS = [
 USAGE_PAGES = [("Quotas", "Usage", "/usage"), ("Accounting", "Usage", "/acct-usage")]
 
 
+# ===================================================================== integration
+
+# policyd-ui module key -> cbpolicyd module section ([Name] in cbpolicyd.conf, zimbraCBPolicyd<Name>Enabled in Zimbra)
+MODULE_SECTIONS = {
+    "acl": "AccessControl", "helo": "CheckHelo", "helo_bl": "CheckHelo", "helo_wl": "CheckHelo",
+    "spf": "CheckSPF", "grey": "Greylisting", "grey_wl": "Greylisting", "grey_awl": "Greylisting",
+    "grey_abl": "Greylisting", "quotas": "Quotas", "limits": "Quotas", "acct": "Accounting", "amavis": "Amavis",
+}
+
+
+class Integration:
+    """Reads cbpolicyd.conf and amavisd.conf (read-only) to tell which modules are really in use.
+
+    Every answer is True, False or None (None = could not check, e.g. not a Zimbra server)."""
+
+    def __init__(self, cfg):
+        sec = "integration"
+        self.cbp_path = cfg.get(sec, "cbpolicyd_conf", fallback="/opt/zimbra/conf/cbpolicyd.conf").strip()
+        self.amavisd_path = cfg.get(sec, "amavisd_conf", fallback="/opt/zimbra/conf/amavisd.conf").strip()
+        self.amavis_mode = cfg.get(sec, "amavis", fallback="auto").strip().lower()
+        if self.amavis_mode not in ("auto", "enabled", "disabled"):
+            raise SystemExit("[integration] amavis must be auto, enabled or disabled")
+        self._cache = {}
+        self._lock = threading.Lock()
+
+    def _read(self, path):
+        """File text, re-read only when it changes; None if unset or unreadable."""
+        if not path:
+            return None
+        try:
+            st = os.stat(path)
+            with self._lock:
+                hit = self._cache.get(path)
+                if hit and hit[0] == (st.st_mtime_ns, st.st_size):
+                    return hit[1]
+            with open(path, encoding="utf-8", errors="replace") as fh:
+                text = fh.read(2 * 1024 * 1024)
+            with self._lock:
+                self._cache[path] = ((st.st_mtime_ns, st.st_size), text)
+            return text
+        except OSError:
+            return None
+
+    def module_switches(self):
+        """{section: True/False} from the 'enable=' lines of cbpolicyd.conf, or {} if unreadable."""
+        text = self._read(self.cbp_path)
+        out, section = {}, None
+        for line in (text or "").splitlines():
+            m = re.match(r"\s*\[([A-Za-z]+)\]", line)
+            if m:
+                section = m.group(1)
+                continue
+            m = re.match(r"\s*enable\s*=\s*([01])\b", line)
+            if m and section:
+                out[section] = m.group(1) == "1"
+        return out
+
+    def module_enabled(self, key):
+        section = MODULE_SECTIONS.get(key)
+        return self.module_switches().get(section) if section else None
+
+    def amavis_hooked(self):
+        """True if amavisd.conf (outside comments) includes cbpolicyd's amavisd-policyd.pm hook."""
+        text = self._read(self.amavisd_path)
+        if text is None:
+            return None
+        return any("policyd" in line.split("#", 1)[0].lower() for line in text.splitlines())
+
+    def amavis_status(self):
+        """(state, reasons): state is 'active', 'unavailable' or 'unknown'."""
+        if self.amavis_mode == "enabled":
+            return "active", ["Forced on with 'amavis = enabled' in policyd-ui.conf."]
+        if self.amavis_mode == "disabled":
+            return "unavailable", ["Turned off with 'amavis = disabled' in policyd-ui.conf."]
+        mod, hook, reasons = self.module_enabled("amavis"), self.amavis_hooked(), []
+        if mod is False:
+            reasons.append("The Amavis module is switched off in cbpolicyd ({}: [Amavis] enable=0).".format(self.cbp_path))
+        if hook is False:
+            reasons.append("amavisd is not set up to ask cbpolicyd for its settings ({} does not include "
+                           "amavisd-policyd.pm).".format(self.amavisd_path))
+        if reasons:
+            return "unavailable", reasons
+        if mod and hook:
+            return "active", ["cbpolicyd has the Amavis module on and amavisd includes the cbpolicyd hook."]
+        if mod is None:
+            reasons.append("Could not read {}.".format(self.cbp_path or "cbpolicyd.conf (path not set)"))
+        if hook is None:
+            reasons.append("Could not read {}.".format(self.amavisd_path or "amavisd.conf (path not set)"))
+        return "unknown", reasons
+
+
 # ============================================================================= app
 
 class Session:
@@ -486,6 +577,7 @@ class App:
         self.ip_fails, self.user_fails = {}, {}
         self.last_backup_day = None
         self.modules = {m.key: m for m in MODULE_SPECS}
+        self.integ = Integration(cfg)
         self.prefix = ""
         self.tables = set()
         self.load_schema()
@@ -530,6 +622,11 @@ class App:
 
     def has(self, name):
         return self.t(name) in self.tables
+
+    def locked(self, m):
+        """True when a module's rules must not be edited here because they cannot take effect.
+        Only Amavis is locked: the other modules can be switched on later with one zmprov command."""
+        return m.key == "amavis" and self.integ.amavis_status()[0] == "unavailable"
 
     def mod(self, key):
         m = self.modules.get(key or "")
@@ -731,6 +828,13 @@ button.sec:hover,.btn.sec:hover{background:linear-gradient(#f6f9fc,#dde6ef)}
 button.danger{border-color:#8f2c2c;background:linear-gradient(#c24848,#a83232)}
 .msg{padding:8px 12px;margin:0 0 12px;border:1px solid #a9cbe9;border-left:4px solid var(--blue);background:#eaf4fd;border-radius:3px}
 .msg.err{border-color:#e2b4b4;border-left-color:var(--bad);background:#fbeeee}
+.msg.warn{border-color:#ecd39b;border-left-color:var(--warn);background:#fdf6e6}
+.msg ul{margin:6px 0 4px;padding-left:20px}.msg p{margin:6px 0 0}
+fieldset{border:0;padding:0;margin:0;min-width:0}
+fieldset.greyed{opacity:.55;cursor:not-allowed}fieldset.greyed *{cursor:not-allowed}
+.tag{display:inline-block;margin-left:auto;white-space:nowrap;flex:none;padding:0 6px;border-radius:8px;font-size:10px;font-weight:700;
+ background:#eef1f4;color:#7a8794;border:1px solid #d5dce3;text-transform:uppercase;letter-spacing:.03em}
+nav a.dim{color:#8995a3}
 details{margin:4px 0}summary{cursor:pointer;color:var(--blue);font-size:12px}
 details[open]>summary{margin-bottom:6px}
 .hint{color:var(--mut);font-size:12px;font-weight:400}.muted{color:#8995a3}
@@ -806,20 +910,38 @@ class View:
                 if g not in groups:
                     groups[g] = []
                     order.append(g)
-                groups[g].append((label, "/list?m=" + m.key))
+                groups[g].append((label, "/list?m=" + m.key, self.module_tag(m)))
         for g, label, url in USAGE_PAGES:
             if g in groups and ((url == "/usage" and self.app.has("quotas_tracking"))
                                 or (url == "/acct-usage" and self.app.has("accounting_tracking"))):
-                groups[g].append((label, url))
+                groups[g].append((label, url, ""))
         cur = self.path
         out = ['<div class="navhead">Configure</div>',
                '<a href="/" class="home {}">{} Home</a>'.format("cur" if cur == "/" else "", icon("Home"))]
         for g in order:
             out.append('<div class="grp">{} {}</div>'.format(icon(g), esc(g)))
-            for label, url in groups[g]:
+            for label, url, tag in groups[g]:
                 is_cur = cur == url or cur.startswith(url + "&")
-                out.append('<a href="{}" class="{}">{}</a>'.format(esc(url), "cur" if is_cur else "", esc(label)))
+                cls = ("cur " if is_cur else "") + ("dim" if tag else "")
+                out.append('<a href="{}" class="{}">{}{}</a>'.format(esc(url), cls.strip(), esc(label), tag))
         return "".join(out)
+
+    def module_tag(self, m):
+        """Small nav/tile tag for a module that is not in use on this server ('' when in use or unknown)."""
+        if self.app.locked(m):
+            return '<span class="tag" title="Not available in this installation">not in use</span>'
+        if self.app.integ.module_enabled(m.key) is False:
+            return '<span class="tag" title="Module switched off in cbpolicyd">module off</span>'
+        return ""
+
+    def writable(self, m):
+        return self.admin and not self.app.locked(m)
+
+    def greyed(self, m, row, submit):
+        """The edit form with every control disabled: shows what can be set, changes nothing."""
+        return ('<fieldset disabled class="greyed" title="Not available in this installation"><div class="grid">{}'
+                '<button type="button" disabled>{}</button></div></fieldset>').format(
+            self.edit_fields(m, row, widgets=True), esc(submit))
 
     def layout(self, title, body, nav_path=None):
         if nav_path:
@@ -890,15 +1012,16 @@ class View:
         fd = m.field(col)
         return esc(fd.show(val) if fd else ("" if val is None else val))
 
-    def edit_fields(self, m, row):
+    def edit_fields(self, m, row, widgets=None):
+        show = self.admin if widgets is None else widgets
         inner = ""
         if m.has_policy:
-            inner += self.policy_select(row["PolicyID"] if row is not None else "") if self.admin else \
+            inner += self.policy_select(row["PolicyID"] if row is not None else "") if show else \
                 '<label>Policy<span class="ro">{}</span></label>'.format(
                     esc(self.app.policy_names().get(row["PolicyID"], "")) if row is not None else "")
-        inner += "".join(fd.render(row, self.admin) for fd in m.fields)
+        inner += "".join(fd.render(row, show) for fd in m.fields)
         if row is not None and m.has_disabled:
-            inner += self.status_select(row["Disabled"]) if self.admin else \
+            inner += self.status_select(row["Disabled"]) if show else \
                 '<label>Status<span class="ro">{}</span></label>'.format("disabled" if row["Disabled"] else "active")
         return inner
 
@@ -910,7 +1033,7 @@ def rows_for(app, m, where="", params=()):
 
 
 def row_actions(v, m, r, edit_link=True):
-    if not v.admin:
+    if not v.writable(m):
         return '<a href="/edit?m={}&id={}">View</a>'.format(m.key, r["ID"]) if (edit_link and m.editable) else ""
     out = ""
     if edit_link and m.editable:
@@ -938,9 +1061,10 @@ def list_table(v, m, rows, pnames=None, edit_link=True, inline_edit=False):
         act = row_actions(v, m, r, edit_link)
         if inline_edit and m.editable:
             act += "<details><summary>{}</summary>{}</details>".format(
-                "Edit" if v.admin else "Details",
+                "Edit" if v.writable(m) else "Details",
                 v.form("update", "<div class='grid'>{}</div>".format(v.edit_fields(m, r)), "Save", cls="",
-                       extra={"m": m.key, "id": r["ID"]}) if v.admin else "<div class='grid'>{}</div>".format(v.edit_fields(m, r)))
+                       extra={"m": m.key, "id": r["ID"]}) if v.writable(m) else
+                "<div class='grid'>{}</div>".format(v.edit_fields(m, r, widgets=False)))
         tds += '<td class="act">{}</td>'.format(act)
         trs.append('<tr class="{}">{}</tr>'.format("off" if (m.has_disabled and r["Disabled"]) else "", tds))
     ncol = len(cols) + (2 if m.has_disabled else 1)
@@ -949,11 +1073,44 @@ def list_table(v, m, rows, pnames=None, edit_link=True, inline_edit=False):
 
 
 def add_form(v, m, extra=None, title=None):
+    if v.admin and m.editable and v.app.locked(m):
+        return "<h2>{}</h2><div class='card'>{}</div>".format(
+            esc(title or "Add {}".format(m.item)), v.greyed(m, None, "Add {}".format(m.item)))
     if not (v.admin and m.editable):
         return ""
     return "<h2>{}</h2><div class='card'>{}</div>".format(
         esc(title or "Add {}".format(m.item)),
         v.form("create", v.edit_fields(m, None), "Add {}".format(m.item), extra=dict({"m": m.key}, **(extra or {}))))
+
+
+ZIMBRA_ATTR = "zimbraCBPolicyd{}Enabled"
+
+
+def module_banner(app, m):
+    """Explain, at the top of a module's pages, when its rules are not (or may not be) in effect."""
+    if m.key == "amavis":
+        state, reasons = app.integ.amavis_status()
+        items = "".join("<li>{}</li>".format(esc(r)) for r in reasons)
+        if state == "unavailable":
+            return ('<div class="msg warn"><b>Amavis integration is not available in this installation.</b>'
+                    '<ul>{}</ul><p>Rules below are shown for reference and cannot be changed here. For them to take '
+                    'effect, amavisd must be patched and configured to include cbpolicyd\'s <code>amavisd-policyd.pm</code>, '
+                    'and the Amavis module switched on in cbpolicyd. Zimbra\'s bundled amavisd does not support this; '
+                    'on Zimbra, set spam levels, sender white/blacklists and blocked attachments with Zimbra\'s own '
+                    'settings instead (see docs/MODULE-REFERENCE.md, Part 9).</p></div>').format(items)
+        if state == "unknown":
+            return ('<div class="msg"><b>Could not confirm that amavisd uses these rules.</b><ul>{}</ul>'
+                    '<p>Rules can be edited, but they only take effect if amavisd is integrated with cbpolicyd. '
+                    'Set the paths in the <code>[integration]</code> section of policyd-ui.conf to check '
+                    'automatically.</p></div>').format(items)
+        return ""
+    if app.integ.module_enabled(m.key) is False:
+        sec = MODULE_SECTIONS[m.key]
+        return ('<div class="msg warn"><b>The {sec} module is switched off in cbpolicyd</b>, so these rules are '
+                'stored but not enforced. You can still prepare them here. To switch it on in Zimbra:'
+                '<p><code>zmprov ms $(zmhostname) {attr} TRUE &amp;&amp; zmcbpolicydctl restart</code></p></div>').format(
+            sec=esc(sec), attr=esc(ZIMBRA_ATTR.format(sec)))
+    return ""
 
 
 def page_home(app, v, qs):
@@ -965,7 +1122,8 @@ def page_home(app, v, qs):
         total = app.one('SELECT COUNT(*) AS n FROM "{}"'.format(tbl))["n"]
         active = app.one('SELECT COUNT(*) AS n FROM "{}" WHERE Disabled=0'.format(tbl))["n"] if m.has_disabled else total
         tiles.append('<a class="tile" href="/list?m={}"><span class="hint">{} &rsaquo; {}</span><b>{}</b>'
-                     '<span class="hint">{} active</span></a>'.format(m.key, esc(m.menu[0]), esc(m.menu[1]), total, active))
+                     '<span class="hint">{} active</span> {}</a>'.format(m.key, esc(m.menu[0]), esc(m.menu[1]), total,
+                                                                         active, v.module_tag(m)))
     body = "<div class='tiles'>{}</div>".format("".join(tiles))
     if app.has("quotas_tracking") and app.modules["quotas"].present and app.modules["limits"].present:
         body += "<h2>Top quota usage</h2>" + usage_table(app, v, "", 10) + '<p><a href="/usage">All tracked senders &rarr;</a></p>'
@@ -981,7 +1139,8 @@ def page_list(app, v, qs):
     pol = qs.get("policy", [""])[0]
     if m.has_policy and re.fullmatch(r"\d{1,18}", pol or ""):
         where, params = " WHERE PolicyID=?", (int(pol),)
-    body = "<p class='hint'>{}</p>".format(esc(m.help)) if m.help else ""
+    body = module_banner(app, m)
+    body += "<p class='hint'>{}</p>".format(esc(m.help)) if m.help else ""
     if m.has_policy:
         opts = '<option value="">All policies</option>' + "".join(
             '<option value="{}"{}>{}</option>'.format(k, " selected" if str(k) == pol else "", esc(n))
@@ -990,7 +1149,7 @@ def page_list(app, v, qs):
                  '<label>Filter by policy<select name="policy">{}</select></label><button type="submit" class="sec">Filter</button></form>').format(
             esc(m.key), opts)
     body += list_table(v, m, rows_for(app, m, where, params), pnames)
-    if m.key == "amavis" and v.admin:
+    if m.key == "amavis" and v.writable(m):
         body += "<p class='hint'>Amavis rules have many settings - add one with a name and policy, then edit it.</p>"
     body += add_form(v, m)
     v.crumbs = [(m.menu[0], None), (m.menu[1], None)] if m.menu else [(m.title, None)]
@@ -1010,14 +1169,17 @@ def page_edit(app, v, qs):
         return "Not found", "<p>Item not found. <a href='/list?m={}'>Back</a></p>".format(m.key)
     label = row["Name"] if "Name" in row.keys() else (row["Helo"] if "Helo" in row.keys() else
                                                        (row["Source"] if "Source" in row.keys() else rid))
-    body = '<p><a href="/list?m={}">&larr; {}</a> &nbsp; {}</p>'.format(
+    body = module_banner(app, m)
+    body += '<p><a href="/list?m={}">&larr; {}</a> &nbsp; {}</p>'.format(
         m.key, esc(m.title), v.status(row["Disabled"]) if m.has_disabled else "")
     if m.help:
         body += "<p class='hint'>{}</p>".format(esc(m.help))
-    fields = v.edit_fields(m, row)
-    if v.admin:
-        body += "<div class='card'>{}</div>".format(v.form("update", fields, "Save", extra={"m": m.key, "id": rid}))
+    if v.admin and app.locked(m):
+        body += "<div class='card'>{}</div>".format(v.greyed(m, row, "Save"))
+    elif v.admin:
+        body += "<div class='card'>{}</div>".format(v.form("update", v.edit_fields(m, row), "Save", extra={"m": m.key, "id": rid}))
     else:
+        fields = v.edit_fields(m, row)
         body += "<div class='card grid'>{}</div>".format(fields)
 
     # children
@@ -1028,7 +1190,7 @@ def page_edit(app, v, qs):
             if c.key == "members":
                 body += "<p class='hint'>Source/Destination: <code>any</code>, <code>%internal_ips</code>, <code>!%internal_domains</code>, <code>@example.com</code>, <code>user@example.com</code>, <code>192.168.0.0/24</code>, comma separated.</p>"
             body += list_table(v, c, rows, edit_link=False, inline_edit=True)
-            if v.admin:
+            if v.writable(c):
                 body += "<details><summary>Add {}</summary><div class='card'>{}</div></details>".format(
                     esc(c.item), v.form("create", v.edit_fields(c, None), "Add {}".format(c.item),
                                         extra={"m": c.key, "parent_id": rid}))
@@ -1050,7 +1212,7 @@ def page_edit(app, v, qs):
         body += "<h2>Referenced by policies</h2>"
         body += "<ul>{}</ul>".format("".join('<li><a href="/edit?m=policies&id={}">{}</a></li>'.format(p, esc(pn.get(p, p)))
                                              for p in sorted(set(refs)))) if refs else "<p class='muted'>Not referenced by any policy member.</p>"
-    if v.admin:
+    if v.writable(m):
         body += "<h2>Delete</h2><div class='card'>"
         if m.key == "policies":
             body += "<p class='hint' style='margin-top:0'>Only possible when nothing above references it. Members are deleted with it. Prefer disabling.</p>"
@@ -1226,6 +1388,13 @@ def cascade(app, m, row):
     if m.key == "acct" and app.has("accounting_tracking"):
         return [("DELETE FROM {} WHERE AccountingID=?".format(t("accounting_tracking")), (rid,))]
     return []
+
+
+def check_unlocked(app, f):
+    """Refuse changes to a module whose rules cannot take effect in this installation."""
+    m = app.modules.get(f.get("m") or "")
+    if m is not None and app.locked(m):
+        raise Invalid("{} cannot be changed: this feature is not available in the current installation".format(m.title))
 
 
 def friendly_integrity(e):
@@ -1509,6 +1678,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             msg = "Error: unknown action"
         else:
             try:
+                check_unlocked(self.app, f)
                 with self.app.write_lock:
                     self.app.maybe_backup()
                     msg, dest = fn(self.app, f)
@@ -1579,6 +1749,13 @@ def main(argv=None):
                                               "OK ({} fields)".format(len(m.fields)) if m.present else "not present"))
         for tbl in ("quotas_tracking", "accounting_tracking"):
             print("  {:<30} {:<28} {}".format("(usage)", app.t(tbl), "OK" if app.has(tbl) else "not present"))
+        sw = app.integ.module_switches()
+        print("cbpolicyd modules ({}): {}".format(app.integ.cbp_path or "path not set", ", ".join(
+            "{}={}".format(k, "on" if v else "off") for k, v in sorted(sw.items())) or "could not read"))
+        state, reasons = app.integ.amavis_status()
+        print("Amavis integration: {}".format(state))
+        for r in reasons:
+            print("  - {}".format(r))
         return
 
     bind = cfg.get("server", "bind", fallback="127.0.0.1")

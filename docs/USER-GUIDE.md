@@ -101,7 +101,7 @@ reload. If your build caches rules, restart it with `zmcbpolicydctl restart`.
 |---|---|
 | **Top bar** | product name, your user name (with a **READ-ONLY** badge for viewers) and **Sign out** |
 | **Breadcrumb** | where you are, e.g. *Home › Quotas › Configure › Standard daily limit* |
-| **Navigation tree** | the same menu as the PHP WebUI, grouped by module. The current page is highlighted. |
+| **Navigation tree** | the same menu as the PHP WebUI, grouped by module. The current page is highlighted. Modules that aren't running on this server are greyed and tagged *module off* or *not in use* (see [Module status](#module-status)). |
 | **List view** | one row per item. Click the name to open it. Status badge: *active* / *disabled* |
 | **Row buttons** | **Edit**, **Enable/Disable** (no data lost) and **Delete** (tick **sure** first) |
 | **Add panel** | at the bottom of each list, a form to create a new item |
@@ -112,6 +112,22 @@ reload. If your build caches rules, restart it with `zmcbpolicydctl restart`.
 Errors explain exactly what's wrong; here, an invalid *Track* value. Nothing is written when an
 error is shown.
 
+### Module status
+
+policyd-ui reads cbpolicyd's `cbpolicyd.conf` and amavisd's `amavisd.conf` (read-only) to tell which
+features are really working on this server, so you don't spend time on rules that do nothing.
+
+| Tag | Meaning | What you can do |
+|---|---|---|
+| *(none)* | the module is on, or it couldn't be checked | everything, as normal |
+| **module off** | the module is switched off in cbpolicyd: its rules are stored but **not enforced** | edit as normal, to prepare rules before switching it on; the page shows the `zmprov` command to switch it on |
+| **not in use** | Amavis only: amavisd doesn't take its settings from cbpolicyd | look only; options are shown greyed out and changes are refused ([details](#amavis-integration)) |
+
+![Module off](screenshots/26-module-off.png)
+
+The tags change by themselves once the module is switched on and cbpolicyd is restarted: there is
+no need to restart policyd-ui. Settings: [CONFIGURATION.md › \[integration\]](CONFIGURATION.md#integration).
+
 ---
 
 ## Dashboard
@@ -119,7 +135,8 @@ error is shown.
 ![Dashboard](screenshots/02-dashboard.png)
 
 - **Tiles:** for each module, the number of rows and how many are active. Click a tile to open its
-  list.
+  list. A *module off* or *not in use* tag means the rules on that tile aren't being enforced (see
+  [Module status](#module-status)).
 - **Top quota usage:** the ten senders closest to a quota limit, so you can spot a compromised
   account or a user about to be blocked. See [Quota usage](#quota-usage).
 
@@ -353,6 +370,18 @@ Every setting has a **mode** next to its value:
 
 A yes/no value left as *(not set)* only matters when the mode is *overwrite*. To add an Amavis
 rule, create it with a name and policy, then open it to set its values.
+
+**When the integration isn't available.** These rules only take effect if amavisd is integrated with
+cbpolicyd, which Zimbra's bundled amavisd isn't. policyd-ui checks this itself. When it isn't
+available, the page explains why and shows the rules and every option **greyed out**, so you can see
+what exists and what could be set, without being able to save settings that would do nothing. The
+navigation shows *not in use* next to it.
+
+![Amavis not in use](screenshots/25-amavis-not-in-use.png)
+
+Viewers see the same explanation, without the greyed form. On a server where amavisd *is* integrated
+with cbpolicyd, the tag disappears and the page works like every other module. For the other modules,
+see [Module status](#module-status).
 
 ---
 

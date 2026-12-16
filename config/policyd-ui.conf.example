@@ -38,6 +38,15 @@ admin = pbkdf2_sha256$CHANGE_ME
 [viewers]
 # helpdesk = pbkdf2_sha256$CHANGE_ME
 
+[integration]
+# Read-only checks of the installation, so the UI can show which features are really in use.
+# cbpolicyd's config: modules switched off there get a "module off" tag and a banner.
+cbpolicyd_conf = /opt/zimbra/conf/cbpolicyd.conf
+# amavisd's config: Amavis rules only take effect if it includes cbpolicyd's amavisd-policyd.pm.
+amavisd_conf = /opt/zimbra/conf/amavisd.conf
+# auto = detect; enabled / disabled = override the detection for the Amavis pages
+amavis = auto
+
 [log]
 # Logins, logouts, failed logins and every change (who/what/when) are written here.
 audit_log = /opt/zimbra/log/policyd-ui.log

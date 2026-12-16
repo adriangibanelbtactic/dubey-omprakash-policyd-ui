@@ -25,7 +25,11 @@ there's no data to migrate. Install it, check it, then remove PHP.
 | – | – | **Quotas › Usage** (new: live counters + reset) |
 | Accounting › Configure | `accounting-main.php` | **Accounting › Configure** |
 | – | – | **Accounting › Usage** (new) |
-| Amavis Integration › Configure | `amavis-main.php` | **Amavis Integration › Configure** |
+| Amavis Integration › Configure | `amavis-main.php` | **Amavis Integration › Configure** (greyed out and read-only when amavisd doesn't use cbpolicyd, as on Zimbra) |
+
+Unlike the PHP WebUI, policyd-ui also shows which modules are switched off in cbpolicyd (*module off*
+tag), so rules that aren't enforced are easy to spot. See
+[USER-GUIDE.md › Module status](USER-GUIDE.md#module-status).
 
 Instead of the PHP WebUI's *Action: select action* drop-down, every row has **Edit /
 Disable / Delete** buttons, and each list has an **Add** panel underneath.

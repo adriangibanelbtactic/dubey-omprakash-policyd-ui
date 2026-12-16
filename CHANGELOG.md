@@ -5,6 +5,27 @@ All notable changes to this project are documented here. The format follows
 [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Added
+- **Installation check.** policyd-ui reads cbpolicyd's `cbpolicyd.conf` and amavisd's `amavisd.conf`
+  (read-only, re-read when they change) to tell which features are really in use on the server.
+- **Amavis pages follow the installation.** When amavisd isn't integrated with cbpolicyd (the normal case on
+  Zimbra), the Amavis pages explain why, show the existing rules and every available option greyed out,
+  and refuse changes. When the integration is detected, they work as before. If the files can't be read,
+  a note says so and editing stays available.
+- **Module status.** Modules switched off in cbpolicyd get a *module off* tag in the navigation and on the
+  dashboard, and a banner with the `zmprov` command to switch them on. Their rules stay editable, so they
+  can be prepared before the module is enabled.
+- New `[integration]` config section (`cbpolicyd_conf`, `amavisd_conf`, `amavis = auto|enabled|disabled`).
+  The Zimbra paths are the defaults, so existing configs need no change.
+- `--check` also reports the cbpolicyd module switches and the Amavis integration state.
+
+### Documentation
+- New *Module status* section in the user guide, and the `[integration]` reference in CONFIGURATION.md,
+  with screenshots `25-amavis-not-in-use.png` and `26-module-off.png`.
+- Updated for the installation check: README, INSTALL (hardening notes, upgrading, non-Zimbra paths),
+  ZIMBRA-SETUP (module step, final checklist), MODULE-REFERENCE (module switches, Part 9), MIGRATION,
+  TROUBLESHOOTING (new messages and FAQ), SECURITY (file reads, server-side lock), ARCHITECTURE and
+  CONTRIBUTING (how to reproduce the new screenshots).
 
 ## [2.1.1] - 2026-12-15
 ### Security

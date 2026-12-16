@@ -58,6 +58,8 @@ This document covers the threat model, every security control, and a hardening c
 - Two roles: **admin** (`[users]`) and **viewer** (`[viewers]`).
 - Viewers get pages without forms, and `/action` returns 403 for them regardless of what is
   submitted. Each attempt is logged as `DENIED`.
+- When the Amavis integration isn't available, its forms are rendered disabled **and** `/action`
+  refuses every change to Amavis rules, so a forged form can't write them either.
 
 ### Request handling
 - Every change goes through `POST /action` and needs the session's CSRF token.
@@ -81,6 +83,13 @@ This document covers the threat model, every security control, and a hardening c
   is refused while a policy member references it.
 - Deleting a quota, limit or accounting rule also removes its child rows and counters, so no
   orphaned rows are left behind.
+
+### Reading the installation
+- `cbpolicyd.conf` and `amavisd.conf` are opened **read-only**, at the paths set by the admin in
+  `[integration]`, never from request data. At most 2 MB of each is read.
+- Only the `enable=` lines and whether an uncommented line mentions `policyd` are used. Nothing else
+  from these files (such as a database password in a MySQL DSN) is stored, logged or displayed;
+  pages show only the file paths and the module names.
 
 ### Audit
 - Logins, logouts, failures, lockouts, CSRF failures, denied viewer actions and every change are

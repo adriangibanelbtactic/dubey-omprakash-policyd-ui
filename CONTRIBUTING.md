@@ -52,6 +52,12 @@ Screenshots in `docs/screenshots/` come from the demo database at a 1360×860 vi
 change the UI, regenerate the affected images, for example with Playwright, and keep the same
 file names.
 
+Screenshots 01–24 are taken **without** `[integration]` files (so no module tags appear).
+`25-amavis-not-in-use.png` (full page) and `26-module-off.png` are taken with a Zimbra-style
+`/opt/zimbra/conf/cbpolicyd.conf` where AccessControl, CheckSPF and Quotas are `enable=1` and the
+other modules `enable=0`, and an `amavisd.conf` without the cbpolicyd hook. Use the Zimbra paths so
+the banners in the screenshots show what an admin will really see.
+
 ## Pull request checklist
 
 - [ ] Tests pass locally (`python3 -m unittest discover -s tests`)
@@ -59,3 +65,4 @@ file names.
 - [ ] Docs updated (README / docs/*.md / CHANGELOG.md under "Unreleased")
 - [ ] No new dependencies, no JavaScript, no external assets
 - [ ] No real hostnames, IPs, addresses or credentials in code, tests or screenshots
+- [ ] Docs updated: [CHANGELOG.md](CHANGELOG.md) `[Unreleased]`, plus every guide that describes the behaviour you changed

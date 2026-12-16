@@ -156,6 +156,10 @@ Users    : admin (admin), helpdesk (viewer)
   ...
   Amavis Rules                   amavis_rules                 OK (30 fields)
   (usage)                        quotas_tracking              OK
+cbpolicyd modules (/opt/zimbra/conf/cbpolicyd.conf): AccessControl=on, Accounting=off, Amavis=off, ...
+Amavis integration: unavailable
+  - The Amavis module is switched off in cbpolicyd (/opt/zimbra/conf/cbpolicyd.conf: [Amavis] enable=0).
+  - amavisd is not set up to ask cbpolicyd for its settings (/opt/zimbra/conf/amavisd.conf does not include amavisd-policyd.pm).
 ```
 
 Then run it in the foreground and click through every page. Compare it with the PHP WebUI:
@@ -182,7 +186,9 @@ On **Rocky/RHEL 8** with `python39`, edit `ExecStart` in the unit to use `/usr/b
 **What the unit does** (see [`systemd/policyd-ui.service`](../systemd/policyd-ui.service)):
 - **Runs as `zimbra`.** That user owns the cbpolicyd database, so no permission changes are needed.
 - **Makes the filesystem read-only** except `/opt/zimbra/data/cbpolicyd` (the database and its
-  journal, plus the daily backups) and the log file.
+  journal, plus the daily backups) and the log file. Reading still works, which the installation
+  check needs: it reads `/opt/zimbra/conf/cbpolicyd.conf` and `/opt/zimbra/conf/amavisd.conf`
+  (see [CONFIGURATION.md › \[integration\]](CONFIGURATION.md#integration)). Both belong to `zimbra`.
 - **Drops all privileges:** no capabilities, `NoNewPrivileges`, private `/tmp` and devices, no
   kernel tuning or namespaces.
 - **Restarts automatically** if the process crashes.
@@ -252,6 +258,11 @@ sudo systemctl restart policyd-ui
 Check [CHANGELOG.md](../CHANGELOG.md) for new configuration options. Restarting signs everyone out,
 because sessions are held in memory.
 
+New options always have defaults that suit Zimbra, so an existing config keeps working. For example,
+the `[integration]` section (added after 2.1.1) can be left out entirely; add it only to change the
+paths or override the Amavis detection. Compare your file with
+[`config/policyd-ui.conf.example`](../config/policyd-ui.conf.example) to see what's new.
+
 **Zimbra upgrades** (including moving to a new server) don't affect policyd-ui. After a Zimbra
 upgrade, run `--check` again in case the cbpolicyd schema changed.
 
@@ -286,3 +297,7 @@ policyd-ui works with any cbpolicyd that uses **SQLite** (MySQL/MariaDB/PostgreS
 - Set `table_prefix` if you use one. The default `auto` detects it.
 - Change `User=`/`Group=` and `ReadWritePaths=` in the systemd unit to the account and directory
   that own the database. SQLite needs write access to the **directory** for its journal file.
+- Point `[integration] cbpolicyd_conf` and `amavisd_conf` at your files (for example
+  `/etc/cluebringer/cluebringer.conf` and `/etc/amavisd/amavisd.conf`), readable by the service user.
+  If they can't be read, every module stays editable and the Amavis page notes that the integration
+  couldn't be confirmed. To skip the checks, set both to an empty value.

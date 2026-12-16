@@ -76,6 +76,8 @@ class PolicydUITest(unittest.TestCase):
         cls.tmp = tempfile.mkdtemp(prefix="policyd-ui-test-")
         cls.db_path = os.path.join(cls.tmp, "cbpolicyd.sqlitedb")
         make_demo_db.build(cls.db_path)
+        cls.cbp_conf = os.path.join(cls.tmp, "cbpolicyd.conf")
+        cls.amavisd_conf = os.path.join(cls.tmp, "amavisd.conf")
         cfg = configparser.ConfigParser(interpolation=None)
         cfg.optionxform = str
         cfg.read_dict({
@@ -83,6 +85,7 @@ class PolicydUITest(unittest.TestCase):
             "session": {"idle_timeout": "1800", "max_lifetime": "43200"},
             "users": {ADMIN[0]: policyd_ui.hash_password(ADMIN[1], 1000)},
             "viewers": {VIEWER[0]: policyd_ui.hash_password(VIEWER[1], 1000)},
+            "integration": {"cbpolicyd_conf": cls.cbp_conf, "amavisd_conf": cls.amavisd_conf},
         })
         cls.app = policyd_ui.App(cfg)
         policyd_ui.Handler.app = cls.app
@@ -98,6 +101,8 @@ class PolicydUITest(unittest.TestCase):
         shutil.rmtree(cls.tmp, ignore_errors=True)
 
     def setUp(self):
+        self.set_integration(amavis=True, hook=True)
+        self.app.integ.amavis_mode = "auto"
         self.app.ip_fails.clear()
         self.app.user_fails.clear()
         self.db = sqlite3.connect(self.db_path)
@@ -107,6 +112,29 @@ class PolicydUITest(unittest.TestCase):
 
     def tearDown(self):
         self.db.close()
+
+    _stamp = [1_000_000_000]
+
+    def write_conf(self, path, text):
+        with open(path, "w") as fh:
+            fh.write(text)
+        self._stamp[0] += 1  # distinct mtime so the cached copy is refreshed
+        os.utime(path, ns=(self._stamp[0] * 10 ** 9, self._stamp[0] * 10 ** 9))
+
+    def set_integration(self, amavis=True, hook=True, spf=True):
+        """Write Zimbra-style cbpolicyd.conf / amavisd.conf (None = leave the file missing)."""
+        for path in (self.cbp_conf, self.amavisd_conf):
+            if os.path.exists(path):
+                os.remove(path)
+        if amavis is not None:
+            self.write_conf(self.cbp_conf, (
+                "[server]\nmodules=<<EOT\nCore\nAmavis\nEOT\n\n[database]\nDSN=DBI:SQLite:dbname=x\n\n"
+                "[AccessControl]\nenable=1\n\n[Amavis]\nenable={} # Disabled by default\n\n"
+                "[CheckSPF]\nenable={}\n\n[Quotas]\nenable=1\n").format(int(amavis), int(spf)))
+        if hook is not None:
+            line = "include_config_files('/opt/cbp/amavisd-policyd.pm');" if hook else \
+                "# include_config_files('/opt/cbp/amavisd-policyd.pm');"
+            self.write_conf(self.amavisd_conf, "use strict;\n$max_servers = 10;\n{}\n1;\n".format(line))
 
     def val(self, sql, *params):
         return self.db.execute(sql, params).fetchone()
@@ -359,6 +387,85 @@ class PolicydUITest(unittest.TestCase):
         self.assertEqual(sp("//evil.example/list"), "/")
         self.assertEqual(sp("/not-a-page"), "/")
         self.assertEqual(sp("/list?m=quotas&id=1%0d%0aX:%201"), "/list?m=quotas")
+
+    # ------------------------------------------------------------------ installation checks
+    def amavis_id(self):
+        return self.val("SELECT MIN(ID) FROM amavis_rules")[0]
+
+    def test_amavis_unavailable_is_greyed_and_locked(self):
+        self.set_integration(amavis=False, hook=False)
+        self.assertEqual(self.app.integ.amavis_status()[0], "unavailable")
+        _, _, page = self.a.req("/list?m=amavis")
+        self.assertIn("not available in this installation", page)
+        self.assertIn('<fieldset disabled class="greyed"', page)
+        self.assertNotIn('name="op" value="create"', page)
+        self.assertIn("not in use", page)  # nav tag
+        rid = self.amavis_id()
+        _, _, page = self.a.req("/edit?m=amavis&id={}".format(rid))
+        self.assertIn('<fieldset disabled class="greyed"', page)
+        self.assertNotIn('name="op" value="update"', page)
+        self.assertNotIn("<h2>Delete</h2>", page)
+        # the server refuses changes even if a form is forged
+        n = self.val("SELECT COUNT(*) FROM amavis_rules")[0]
+        for op, kw in (("create", dict(policy_id=6, f_Name="x")), ("toggle", dict(id=rid)),
+                       ("delete", dict(id=rid, confirm="yes")), ("update", dict(id=rid, policy_id=6, f_Name="y"))):
+            _, msg = self.a.act(op, m="amavis", **kw)
+            self.assertIn("not available in the current installation", msg)
+        self.assertEqual(self.val("SELECT COUNT(*) FROM amavis_rules")[0], n)
+
+    def test_amavis_needs_both_module_and_hook(self):
+        self.set_integration(amavis=True, hook=False)
+        state, reasons = self.app.integ.amavis_status()
+        self.assertEqual(state, "unavailable")
+        self.assertTrue(any("amavisd-policyd.pm" in r for r in reasons))
+        self.set_integration(amavis=False, hook=True)
+        state, reasons = self.app.integ.amavis_status()
+        self.assertEqual(state, "unavailable")
+        self.assertTrue(any("enable=0" in r for r in reasons))
+
+    def test_amavis_active_is_editable(self):
+        self.set_integration(amavis=True, hook=True)
+        self.assertEqual(self.app.integ.amavis_status()[0], "active")
+        _, _, page = self.a.req("/list?m=amavis")
+        self.assertNotIn("not available in this installation", page)
+        self.assertIn('name="op" value="create"', page)
+        loc, msg = self.a.act("create", m="amavis", policy_id=6, f_Name="active check")
+        self.assertIn("added", msg)
+        rid = int(re.search(r"id=(\d+)", loc).group(1))
+        _, msg = self.a.act("delete", m="amavis", id=rid, confirm="yes")
+        self.assertIn("deleted", msg)
+
+    def test_amavis_unknown_stays_editable(self):
+        self.set_integration(amavis=None, hook=None)
+        self.assertEqual(self.app.integ.amavis_status()[0], "unknown")
+        _, _, page = self.a.req("/list?m=amavis")
+        self.assertIn("Could not confirm", page)
+        self.assertIn('name="op" value="create"', page)
+
+    def test_amavis_override(self):
+        self.set_integration(amavis=None, hook=None)
+        self.app.integ.amavis_mode = "disabled"
+        self.assertEqual(self.app.integ.amavis_status()[0], "unavailable")
+        self.app.integ.amavis_mode = "enabled"
+        self.assertEqual(self.app.integ.amavis_status()[0], "active")
+
+    def test_module_off_banner_keeps_editing(self):
+        self.set_integration(spf=False)
+        _, _, page = self.a.req("/list?m=spf")
+        self.assertIn("stored but not enforced", page)
+        self.assertIn("zimbraCBPolicydCheckSPFEnabled TRUE", page)
+        self.assertIn("module off", page)
+        self.assertIn('name="op" value="create"', page)
+        _, _, page = self.a.req("/list?m=quotas")
+        self.assertFalse("stored but not enforced" in page)
+
+    def test_viewer_sees_amavis_notice(self):
+        self.set_integration(amavis=False, hook=False)
+        c = Client(self.port)
+        c.login(*VIEWER)
+        _, _, page = c.req("/list?m=amavis")
+        self.assertIn("not available in this installation", page)
+        self.assertNotIn("<fieldset", page)
 
     def test_daily_backup_created(self):
         self.a.act("toggle", m="helo_bl", id=2)

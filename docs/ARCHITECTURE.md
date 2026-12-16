@@ -58,6 +58,7 @@ policyd-ui has **no database of its own**:
 | Login sessions | process memory only |
 | Audit trail | the log file (`[log] audit_log`) |
 | Daily safety copies | SQLite files in `[database] backup_dir` |
+| Which modules are in use | **read only** from `cbpolicyd.conf` and `amavisd.conf` (`[integration]`), cached until the files change |
 
 ## Code tour
 
@@ -68,10 +69,11 @@ policyd-ui has **no database of its own**:
 | helpers | escaping, PBKDF2 hashing, time formatting, the quota decay estimate |
 | validation | `Invalid` exception, text/int validators, regexes for verdicts, tracks and names |
 | fields & modules | the `Field` class (parse, display, widget) and the `Module` class, plus `MODULE_SPECS`, the registry of every page |
+| integration | `MODULE_SECTIONS` (module → cbpolicyd section) and `Integration`: reads `cbpolicyd.conf` / `amavisd.conf`, `module_enabled()`, `amavis_status()` |
 | app | `App`: schema loading, queries, transactions, backups, policy/group cross-references, sessions, login throttling |
 | HTML | CSS, icons, `View` (layout, navigation, forms, buttons) |
-| pages | `page_home`, `page_list`, `page_edit`, `page_usage`, `page_acct_usage` |
-| actions | `op_create`, `op_update`, `op_toggle`, `op_delete`, `op_quota_reset`, `op_acct_reset`, cascade rules |
+| pages | `module_banner`, `page_home`, `page_list`, `page_edit`, `page_usage`, `page_acct_usage` |
+| actions | `check_unlocked` (refuses changes to a locked module), `op_create`, `op_update`, `op_toggle`, `op_delete`, `op_quota_reset`, `op_acct_reset`, cascade rules |
 | HTTP | `Handler` (routing, auth, CSRF, redirects, headers) and `Server` |
 | main | CLI: `run`, `hash-password`, `--check` |
 
@@ -98,6 +100,13 @@ At start-up `App.load_schema()` works through these steps:
      **value + mode** pair.
 
 So the Amavis editor isn't hard-coded: it shows whatever columns your `amavis_rules` table has.
+
+**Installation checks.** The `Integration` class reads `cbpolicyd.conf` (the `enable=` line of each
+module section) and `amavisd.conf` (an uncommented line mentioning `policyd`), caching each file
+until its modification time or size changes. `App.locked(module)` is true only for Amavis when the
+integration is unavailable; the pages then render the forms inside a disabled `<fieldset>`, and
+`check_unlocked()` refuses any action on that module before it reaches the database. Modules that are
+merely switched off get a banner but stay editable.
 
 **Field kinds:** `text`, `textarea`, `int`, `intnull` (empty → NULL), `floatnull`, `bool` (0/1),
 `tri` (NULL/1/0 = inherit/yes/no), `select`.
@@ -185,6 +194,9 @@ To support another cbpolicyd table:
   SQL used for rules is mostly portable.
 - **Learned tracking tables are not shown:** HELO tracking and greylisting triplets. Quota and
   accounting counters are shown.
+- **The installation check reads files, not the running process.** It reports what `cbpolicyd.conf`
+  says, which is what cbpolicyd uses after its next restart. For Amavis it only sees whether the hook
+  is included in `amavisd.conf`, not whether amavisd was patched correctly.
 - **Values typed into a form are lost when validation fails.** The error message says which field
   to fix.
 - See also [SECURITY.md › Known limitations](SECURITY.md#known-limitations).
